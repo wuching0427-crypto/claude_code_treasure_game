@@ -56,13 +56,18 @@ gh auth status
 - ✅ 顯示 `Logged in to github.com account <USER>` → 記下 `<USER>`，繼續。
 - ❌ 顯示未登入（`You are not logged into any GitHub hosts`）→ **停下來引導使用者登入**：
   1. 先確認對方有 GitHub 帳號；沒有的話請到 https://github.com/signup 免費註冊（帳號名稱會出現在網址 `<USER>.github.io`）。
-  2. 登入需要使用者本人在瀏覽器操作，你不能代為輸入密碼。請使用者在 Claude Code 輸入框執行（開頭的 `!` 代表直接在這個 session 執行指令）：
+  2. 登入需要使用者本人在瀏覽器授權，你不能代為輸入密碼。**由你在背景啟動登入流程，並把輸出存到暫存檔**
+     （stdin 接 `/dev/null`，這樣 gh 不會卡在「Authenticate Git? (Y/n)」的互動問題，會直接印出驗證碼）：
+     ```bash
+     gh auth login --hostname github.com --git-protocol https --web > gh_login.txt 2>&1 < /dev/null
      ```
-     ! gh auth login --hostname github.com --git-protocol https --web
-     ```
-     或在自己的終端機執行 `gh auth login`，依序選 `GitHub.com` → `HTTPS` → `Login with a web browser`。
-  3. 終端機會顯示一組 8 碼驗證碼，請使用者到 https://github.com/login/device 輸入並按 Authorize。
-  4. 使用者說完成後，再跑一次 `gh auth status` 確認。仍未登入就再次引導，**不要往下走**。
+     這個指令要用「背景執行」（它會一直等到使用者授權完成才結束），幾秒後讀取 `gh_login.txt`，
+     裡面會有 `One-time code (XXXX-XXXX)`。
+  3. 把這組 8 碼驗證碼**清楚地顯示給使用者**，請對方到 https://github.com/login/device 輸入並按 Authorize。
+     （驗證碼約 15 分鐘內有效；過期就重跑上一步。）
+     若使用者想自己操作，也可以在自己的終端機執行 `gh auth login`，依序選 `GitHub.com` → `HTTPS` → `Y` → `Login with a web browser`。
+  4. 背景指令結束（或使用者說完成）後，再跑一次 `gh auth status` 確認。仍未登入就再次引導，**不要往下走**。
+     注意：使用者只在 GitHub 網頁上登入是不夠的，一定要看到 `gh auth status` 顯示已登入。
 - 登入成功後執行，讓 git push 使用 gh 的憑證：
   ```bash
   gh auth setup-git
@@ -160,6 +165,7 @@ git config --global user.email "$(gh api user --jq .id)+$(gh api user --jq .logi
    gh api repos/<USER>/<REPO>/pages/builds/latest --jq .status
    ```
    - `built` → 成功。
+   - 剛開啟 Pages 時第一次查詢可能回 `404 Not Found`（建置還沒排進佇列），繼續等即可。
    - `errored` → 用 `gh api repos/<USER>/<REPO>/pages/builds/latest --jq .error.message` 看原因並修正。
 2. 確認網址可以打開（HTTP 200）：
    ```bash
